@@ -62,8 +62,6 @@ const voteSchema = new mongoose.Schema({
 const Vote = mongoose.model("Vote", voteSchema);
 
 // ================== Helper Functions ==================
-
-// પરસેન્ટેજ અપડેટ કરવાનું ફંક્શન
 const updateCandidatePercentages = async (electionId) => {
   try {
     const candidates = await Candidate.find({ electionId });
@@ -79,8 +77,6 @@ const updateCandidatePercentages = async (electionId) => {
 };
 
 // ================== USER ROUTES ==================
-
-// User Register
 app.post("/api/user/register", async (req, res) => {
   try {
     const { fullname, email, password } = req.body;
@@ -111,7 +107,6 @@ app.post("/api/user/register", async (req, res) => {
   }
 });
 
-// User Login
 app.post("/api/user/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -141,8 +136,6 @@ app.post("/api/user/login", async (req, res) => {
 });
 
 // ================== ADMIN ROUTES ==================
-
-// Admin Register
 app.post("/api/admin/register", async (req, res) => {
   try {
     const { fullname, email, password } = req.body;
@@ -169,7 +162,6 @@ app.post("/api/admin/register", async (req, res) => {
   }
 });
 
-// Admin Login
 app.post("/api/admin/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -184,7 +176,9 @@ app.post("/api/admin/login", async (req, res) => {
     res.status(200).json({
       success: true,
       message: "✅ Admin logged in successfully",
-      admin: { id: admin._id, fullname: admin.fullname, email: admin.email }
+      admin: {
+         id: admin._id, fullname: admin.fullname, email: admin.email 
+        }
     });
   } catch (err) {
     console.error("❌ Admin Login Error:", err);
@@ -193,8 +187,6 @@ app.post("/api/admin/login", async (req, res) => {
 });
 
 // ================== ADMIN DASHBOARD ROUTES ==================
-
-// Statistics for admin dashboard
 app.get("/api/admin/statistics", async (req, res) => {
   try {
     const totalUsers = await User.countDocuments();
@@ -217,7 +209,7 @@ app.get("/api/admin/statistics", async (req, res) => {
   }
 });
 
-// Get all users
+// ================== USER CRUD OPERATIONS ==================
 app.get("/api/admin/users", async (req, res) => {
   try {
     const users = await User.find({}, { password: 0 });
@@ -228,7 +220,132 @@ app.get("/api/admin/users", async (req, res) => {
   }
 });
 
-// Get all candidates
+app.post("/api/admin/users", async (req, res) => {
+  try {
+    const { fullname, email, password, hasVoted, votedCandidate } = req.body;
+    
+    if (!fullname || !email || !password) {
+      return res.status(400).json({ success: false, message: "Fullname, email and password are required" });
+    }
+
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (existingUser) {
+      return res.status(400).json({ success: false, message: "User already exists with this email" });
+    }
+
+    const newUser = new User({
+      fullname,
+      email: email.toLowerCase(),
+      password,
+      hasVoted: hasVoted || false,
+      votedCandidate: votedCandidate || ""
+    });
+
+    await newUser.save();
+    res.status(201).json({ success: true, message: "User created successfully", user: newUser });
+  } catch (err) {
+    console.error("Error creating user:", err);
+    res.status(500).json({ success: false, message: "Error creating user" });
+  }
+});
+
+app.put("/api/admin/users/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { fullname, email, password, hasVoted, votedCandidate } = req.body;
+
+    if (!fullname || !email) {
+      return res.status(400).json({ success: false, message: "Fullname and email are required" });
+    }
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    // Check if email is already taken by another user
+    const existingUser = await User.findOne({ email: email.toLowerCase(), _id: { $ne: id } });
+    if (existingUser) {
+      return res.status(400).json({ success: false, message: "Email already taken" });
+    }
+
+    user.fullname = fullname;
+    user.email = email.toLowerCase();
+    if (password) user.password = password;
+    user.hasVoted = hasVoted || false;
+    user.votedCandidate = votedCandidate || "";
+
+    await user.save();
+    res.json({ success: true, message: "User updated successfully", user });
+  } catch (err) {
+    console.error("Error updating user:", err);
+    res.status(500).json({ success: false, message: "Error updating user" });
+  }
+});
+
+// 🔧 FIXED USER DELETE ROUTE - સુધારેલું user delete endpoint
+// server.js (સુધારેલા ભાગો માત્ર)
+
+// ✅ FIXED: Better error handling in all routes
+// ✅ FIXED: Proper validation for ObjectId
+// ✅ FIXED: Cascade deletion for users and candidates
+
+// Example of improved error handling in user routes:
+app.delete("/api/admin/users/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log(`🗑️ Deleting user with ID: ${id}`);
+
+    // Validate ObjectId format
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Invalid user ID format" 
+      });
+    }
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ 
+        success: false, 
+        message: "User not found" 
+      });
+    }
+
+    console.log(`📝 Found user: ${user.fullname} (${user.email})`);
+
+    // Delete user's votes first
+    const deleteVotesResult = await Vote.deleteMany({ userId: id });
+    console.log(`🗳️ Deleted ${deleteVotesResult.deletedCount} votes for user`);
+
+    // Now delete the user
+    await User.findByIdAndDelete(id);
+    console.log("✅ User deleted successfully");
+
+    res.json({ 
+      success: true, 
+      message: "User deleted successfully",
+      deletedVotes: deleteVotesResult.deletedCount
+    });
+  } catch (err) {
+    console.error("❌ Error deleting user:", err);
+    
+    let errorMessage = "Error deleting user";
+    if (err.name === 'CastError') {
+      errorMessage = "Invalid user ID format";
+    } else if (err.name === 'MongoError') {
+      errorMessage = "Database error occurred";
+    }
+    
+    res.status(500).json({ 
+      success: false, 
+      message: errorMessage,
+      error: err.message 
+    });
+  }
+});
+
+// ================== CANDIDATE CRUD OPERATIONS ==================
 app.get("/api/admin/candidates", async (req, res) => {
   try {
     const candidates = await Candidate.find();
@@ -239,7 +356,133 @@ app.get("/api/admin/candidates", async (req, res) => {
   }
 });
 
-// Get all votes
+app.post("/api/admin/candidates", async (req, res) => {
+  try {
+    const { name, party, electionId, candidateId, image } = req.body;
+    
+    if (!name || !party || !electionId || !candidateId) {
+      return res.status(400).json({ success: false, message: "All fields are required" });
+    }
+
+    const existingCandidate = await Candidate.findOne({ candidateId, electionId });
+    if (existingCandidate) {
+      return res.status(400).json({ success: false, message: "Candidate already exists in this election" });
+    }
+
+    const newCandidate = new Candidate({
+      name,
+      party,
+      electionId,
+      candidateId,
+      image: image || "",
+      votes: 0,
+      percentage: 0
+    });
+
+    await newCandidate.save();
+    res.status(201).json({ success: true, message: "Candidate created successfully", candidate: newCandidate });
+  } catch (err) {
+    console.error("Error creating candidate:", err);
+    res.status(500).json({ success: false, message: "Error creating candidate" });
+  }
+});
+
+app.put("/api/admin/candidates/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, party, electionId, candidateId, image } = req.body;
+
+    if (!name || !party || !electionId || !candidateId) {
+      return res.status(400).json({ success: false, message: "All fields are required" });
+    }
+
+    const candidate = await Candidate.findById(id);
+    if (!candidate) {
+      return res.status(404).json({ success: false, message: "Candidate not found" });
+    }
+
+    // Check if candidateId and electionId combination is unique
+    const existingCandidate = await Candidate.findOne({ 
+      candidateId, 
+      electionId, 
+      _id: { $ne: id } 
+    });
+    if (existingCandidate) {
+      return res.status(400).json({ success: false, message: "Candidate ID already exists in this election" });
+    }
+
+    candidate.name = name;
+    candidate.party = party;
+    candidate.electionId = electionId;
+    candidate.candidateId = candidateId;
+    candidate.image = image || "";
+
+    await candidate.save();
+    res.json({ success: true, message: "Candidate updated successfully", candidate });
+  } catch (err) {
+    console.error("Error updating candidate:", err);
+    res.status(500).json({ success: false, message: "Error updating candidate" });
+  }
+});
+
+// 🔧 FIXED CANDIDATE DELETE ROUTE - સુધારેલું candidate delete endpoint
+app.delete("/api/admin/candidates/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log(`🗑️ Deleting candidate with ID: ${id}`);
+
+    // Validate ObjectId format
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid candidate ID format" });
+    }
+
+    const candidate = await Candidate.findById(id);
+    if (!candidate) {
+      return res.status(404).json({ success: false, message: "Candidate not found" });
+    }
+
+    console.log(`📝 Found candidate: ${candidate.name} (${candidate.party})`);
+
+    // Store electionId before deletion - ડિલીટ કરતા પહેલાં electionId સ્ટોર કરો
+    const electionId = candidate.electionId;
+    const candidateId = candidate.candidateId;
+
+    // Delete all votes for this candidate - આ candidate માટેની બધી વોટ્સ ડિલીટ કરો
+    const deleteVotesResult = await Vote.deleteMany({ 
+      candidateId: candidateId, 
+      electionId: electionId 
+    });
+    console.log(`🗳️ Deleted ${deleteVotesResult.deletedCount} votes for candidate`);
+
+    // Now delete the candidate - હવે candidate ડિલીટ કરો
+    await Candidate.findByIdAndDelete(id);
+    console.log("✅ Candidate deleted successfully");
+
+    // Update percentages for remaining candidates - બાકીના candidates ની ટકાવારી અપડેટ કરો
+    await updateCandidatePercentages(electionId);
+
+    res.json({ 
+      success: true, 
+      message: "Candidate deleted successfully",
+      deletedVotes: deleteVotesResult.deletedCount
+    });
+  } catch (err) {
+    console.error("❌ Error deleting candidate:", err);
+    
+    let errorMessage = "Error deleting candidate";
+    if (err.name === 'CastError') {
+      errorMessage = "Invalid candidate ID format";
+    }
+    
+    res.status(500).json({ 
+      success: false, 
+      message: errorMessage,
+      error: err.message 
+    });
+  }
+});
+
+// ================== VOTE CRUD OPERATIONS ==================
 app.get("/api/admin/votes", async (req, res) => {
   try {
     const votes = await Vote.find().sort({ votedAt: -1 });
@@ -250,7 +493,6 @@ app.get("/api/admin/votes", async (req, res) => {
   }
 });
 
-// ================== ADMIN ADD VOTE (FIXED) ==================
 app.post("/api/admin/add-vote", async (req, res) => {
   try {
     const { candidateName, candidateParty, electionId, electionTitle } = req.body;
@@ -259,18 +501,12 @@ app.post("/api/admin/add-vote", async (req, res) => {
       return res.status(400).json({ success: false, message: "All fields are required" });
     }
 
-    // candidateId જનરેટ કરો
     const candidateId = `cand_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    // વોટ રેકોર્ડ બનાવો
-    const userId = null;
-    const userName = "Admin";
-    const userEmail = "admin@evoting.com";
-
     const newVote = new Vote({
-      userId,
-      userName,
-      userEmail,
+      userId: null,
+      userName: "Admin",
+      userEmail: "admin@evoting.com",
       candidateId,
       candidateName,
       candidateParty,
@@ -279,18 +515,13 @@ app.post("/api/admin/add-vote", async (req, res) => {
     });
     await newVote.save();
 
-    // Candidate શોધો અથવા નવો બનાવો
-    let candidate = await Candidate.findOne({ 
-      candidateId: candidateId,
-      electionId: electionId 
-    });
-
+    let candidate = await Candidate.findOne({ candidateId, electionId });
     if (!candidate) {
       candidate = new Candidate({
         name: candidateName,
         party: candidateParty,
-        electionId: electionId,
-        candidateId: candidateId,
+        electionId,
+        candidateId,
         votes: 0,
         percentage: 0
       });
@@ -298,8 +529,6 @@ app.post("/api/admin/add-vote", async (req, res) => {
 
     candidate.votes += 1;
     await candidate.save();
-
-    // ટોટલ વોટ્સ ગણો અને પરસેન્ટેજ અપડેટ કરો
     await updateCandidatePercentages(electionId);
 
     res.status(201).json({ success: true, message: "✅ Vote added successfully", vote: newVote });
@@ -309,9 +538,68 @@ app.post("/api/admin/add-vote", async (req, res) => {
   }
 });
 
-// ================== VOTING ROUTES ==================
+// 🔧 FIXED VOTE DELETE ROUTE - સુધારેલું vote delete endpoint
+app.delete("/api/admin/votes/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log(`🗑️ Deleting vote with ID: ${id}`);
 
-// User vote submission
+    // Validate ObjectId format
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid vote ID format" });
+    }
+
+    const vote = await Vote.findById(id);
+    if (!vote) {
+      return res.status(404).json({ success: false, message: "Vote not found" });
+    }
+
+    console.log(`📝 Found vote for candidate: ${vote.candidateName}`);
+
+    // Find and update candidate votes - candidate શોધો અને વોટ્સ અપડેટ કરો
+    const candidate = await Candidate.findOne({ 
+      candidateId: vote.candidateId, 
+      electionId: vote.electionId 
+    });
+    
+    if (candidate) {
+      if (candidate.votes > 0) {
+        candidate.votes -= 1;
+        await candidate.save();
+        console.log(`📊 Updated candidate votes: ${candidate.votes}`);
+        
+        // Update percentages - ટકાવારી અપડેટ કરો
+        await updateCandidatePercentages(vote.electionId);
+        console.log("✅ Percentages updated");
+      }
+    }
+
+    // Delete the vote - વોટ ડિલીટ કરો
+    await Vote.findByIdAndDelete(id);
+    console.log("✅ Vote deleted successfully");
+
+    res.json({ 
+      success: true, 
+      message: "Vote deleted successfully",
+      candidateUpdated: !!candidate
+    });
+  } catch (err) {
+    console.error("❌ Error deleting vote:", err);
+    
+    let errorMessage = "Error deleting vote";
+    if (err.name === 'CastError') {
+      errorMessage = "Invalid vote ID format";
+    }
+    
+    res.status(500).json({ 
+      success: false, 
+      message: errorMessage,
+      error: err.message 
+    });
+  }
+});
+
+// ================== VOTING ROUTES ==================
 app.post("/api/vote/submit", async (req, res) => {
   try {
     const { userId, candidateId, candidateName, candidateParty, electionId, electionTitle } = req.body;
@@ -320,19 +608,16 @@ app.post("/api/vote/submit", async (req, res) => {
       return res.status(400).json({ success: false, message: "All fields are required" });
     }
 
-    // Check if user already voted
     const existingVote = await Vote.findOne({ userId, electionId });
     if (existingVote) {
       return res.status(400).json({ success: false, message: "User has already voted in this election" });
     }
 
-    // Get user details
     const user = await User.findById(userId);
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
-    // Create vote record
     const newVote = new Vote({
       userId,
       userName: user.fullname,
@@ -345,12 +630,10 @@ app.post("/api/vote/submit", async (req, res) => {
     });
     await newVote.save();
 
-    // Update user voting status
     user.hasVoted = true;
     user.votedCandidate = candidateName;
     await user.save();
 
-    // Update candidate votes
     let candidate = await Candidate.findOne({ candidateId, electionId });
     if (!candidate) {
       candidate = new Candidate({
@@ -364,8 +647,6 @@ app.post("/api/vote/submit", async (req, res) => {
     }
     candidate.votes += 1;
     await candidate.save();
-
-    // Update percentages
     await updateCandidatePercentages(electionId);
 
     res.status(201).json({ success: true, message: "Vote submitted successfully" });
@@ -375,12 +656,10 @@ app.post("/api/vote/submit", async (req, res) => {
   }
 });
 
-// Get candidates for specific election
 app.get("/api/candidates/:electionId", async (req, res) => {
   try {
     const { electionId } = req.params;
     const candidates = await Candidate.find({ electionId });
-    
     res.json({ success: true, candidates });
   } catch (err) {
     console.error("Error fetching candidates:", err);
@@ -388,21 +667,17 @@ app.get("/api/candidates/:electionId", async (req, res) => {
   }
 });
 
-// Get election details
 app.get("/api/elections/:electionId", async (req, res) => {
   try {
     const { electionId } = req.params;
-    
-    // Mock election data - તમે તમારા ડેટાબેઝમાં elections collection બનાવી શકો છો
     const election = {
       id: electionId,
       title: "Student Union Election 2025",
       description: "Vote for your student union representatives",
       startTime: new Date(),
-      endTime: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours from now
+      endTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
       status: "active"
     };
-    
     res.json({ success: true, election });
   } catch (err) {
     console.error("Error fetching election:", err);

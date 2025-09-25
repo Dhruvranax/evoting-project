@@ -1,0 +1,59 @@
+/* src/pages/Privacy.css */
+.privacy-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 50px 20px;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #fff;
+}
+
+.privacy-container {
+  max-width: 900px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 40px;
+  border-radius: 15px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+}
+
+.privacy-container h1 {
+  text-align: center;
+  font-size: 2.5rem;
+  margin-bottom: 20px;
+  text-shadow: 1px 1px 4px rgba(0,0,0,0.5);
+}
+
+.intro {
+  text-align: center;
+  font-size: 1.1rem;
+  margin-bottom: 40px;
+  line-height: 1.6;
+}
+
+.privacy-card {
+  background: rgba(255, 255, 255, 0.15);
+  padding: 25px 20px;
+  margin-bottom: 25px;
+  border-radius: 12px;
+  transition: transform 0.3s, background 0.3s;
+}
+
+.privacy-card h2 {
+  margin-bottom: 15px;
+  font-size: 1.4rem;
+  color: #fffb;
+}
+
+.privacy-card p {
+  line-height: 1.5;
+  font-size: 1rem;
+}
+
+.privacy-card:hover {
+  transform: translateY(-5px);
+  background: rgba(255, 255, 255, 0.25);
+}
